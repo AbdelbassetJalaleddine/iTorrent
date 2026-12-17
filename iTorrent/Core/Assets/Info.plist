@@ -43,7 +43,22 @@
 		<string>_airplay._tcp</string>
 		<string>_raop._tcp</string>
 		<string>_googlecast._tcp</string>
+		<string>_companion-link._tcp</string>
+		<string>_device-info._tcp</string>
+		<string>_http._tcp</string>
+		<string>_ipp._tcp</string>
+		<string>_printer._tcp</string>
+		<string>_smb._tcp</string>
+		<string>_hap._tcp</string>
+		<string>_spotify-connect._tcp</string>
+		<string>_androidtvremote2._tcp</string>
+		<string>_rdlink._tcp</string>
+		<string>_afpovertcp._tcp</string>
+		<string>_ssh._tcp</string>
+		<string>_adb-tls-connect._tcp</string>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>iTorrent counts the devices on your Wi-Fi to limit its speed when the network is busy, shares files with devices on your network, and connects to your Android TV.</string>
 	<key>NSLocationDefaultAccuracyReduced</key>
 	<true/>
 	<key>SKAdNetworkItems</key>

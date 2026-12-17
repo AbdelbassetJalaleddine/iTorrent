@@ -113,6 +113,34 @@ private extension PreferencesViewModel {
             }))
         })
 
+        sections.append(.init(id: "busyNetwork", header: BusyNetworkText.header, footer: BusyNetworkText.footer) {
+            PRSwitchViewModel(with: .init(title: BusyNetworkText.enabled, value: preferences.$isBusyNetworkLimitEnabled.binding))
+            PRButtonViewModel(with: .init(title: BusyNetworkText.deviceLimit, value: preferences.$busyNetworkDeviceLimit.map { "\($0)" }.eraseToAnyPublisher()) { [unowned self] in
+                textInput(title: BusyNetworkText.deviceLimit, message: BusyNetworkText.deviceLimitHint, placeholder: "6", defaultValue: "\(preferences.busyNetworkDeviceLimit)", type: .numberPad) { [unowned self] res in
+                    dismissSelection.send()
+                    guard let res, let value = Int(res), value > 0 else { return }
+                    preferences.busyNetworkDeviceLimit = value
+                }
+            })
+            PRButtonViewModel(with: .init(title: BusyNetworkText.download, value: preferences.$busyNetworkMaxDownloadSpeed.map { $0 == 0 ? %"preferences.speedLimits.unlimited" : UInt64($0).bitrateToHumanReadable }.eraseToAnyPublisher()) { [unowned self] in
+                textInput(title: BusyNetworkText.download, message: %"preferences.speedLimits.hint", placeholder: %"preferences.speedLimits.unlimited", defaultValue: "\(preferences.busyNetworkMaxDownloadSpeed / 1024)", type: .numberPad) { [unowned self] res in
+                    dismissSelection.send()
+                    guard let res else { return }
+                    preferences.busyNetworkMaxDownloadSpeed = (UInt(res) ?? 0).multipliedReportingOverflow(by: 1024).partialValue
+                }
+            })
+            PRButtonViewModel(with: .init(title: BusyNetworkText.upload, value: preferences.$busyNetworkMaxUploadSpeed.map { $0 == 0 ? %"preferences.speedLimits.unlimited" : UInt64($0).bitrateToHumanReadable }.eraseToAnyPublisher()) { [unowned self] in
+                textInput(title: BusyNetworkText.upload, message: %"preferences.speedLimits.hint", placeholder: %"preferences.speedLimits.unlimited", defaultValue: "\(preferences.busyNetworkMaxUploadSpeed / 1024)", type: .numberPad) { [unowned self] res in
+                    dismissSelection.send()
+                    guard let res else { return }
+                    preferences.busyNetworkMaxUploadSpeed = (UInt(res) ?? 0).multipliedReportingOverflow(by: 1024).partialValue
+                }
+            })
+            PRButtonViewModel(with: .init(id: "busyNetworkDevices", title: BusyNetworkText.devices, value: BusyNetworkService.shared.statusPublisher, accessories: [.disclosureIndicator()]) { [unowned self] in
+                navigate(to: BusyNetworkDevicesViewModel.self, by: .show)
+            })
+        })
+
         sections.append(.init(id: "torrentQueueLimits", header: %"preferences.queueLimits") {
             PRButtonViewModel(with: .init(title: %"preferences.queueLimits.active", value: preferences.$maxActiveTorrents.map { $0 == 0 ? %"preferences.speedLimits.unlimited" : "\($0)" }.eraseToAnyPublisher()) { [unowned self] in
                 textInput(title: %"preferences.queueLimits.active", placeholder: %"preferences.speedLimits.unlimited", defaultValue: "\(preferences.maxActiveTorrents)", type: .numberPad) { [unowned self] res in
@@ -350,5 +378,40 @@ private extension PreferencesViewModel {
 
     static var scheduleFooter: String {
         String(localized: "preferences.schedule.footer", defaultValue: "Every day at the start time, all paused torrents that aren't finished start (following the queue limits). At the stop time, all torrents pause. You can still start torrents manually at any time. iOS can't wake iTorrent by itself: tap Set Up Automation to add a Shortcuts automation so downloads always start on time.")
+    }
+}
+
+// MARK: - Busy network
+private enum BusyNetworkText {
+    static var header: String {
+        String(localized: "preferences.busyNetwork", defaultValue: "Busy Network")
+    }
+
+    static var enabled: String {
+        String(localized: "preferences.busyNetwork.enabled", defaultValue: "Limit Speed When Busy")
+    }
+
+    static var deviceLimit: String {
+        String(localized: "preferences.busyNetwork.deviceLimit", defaultValue: "Device Limit")
+    }
+
+    static var deviceLimitHint: String {
+        String(localized: "preferences.busyNetwork.deviceLimit.hint", defaultValue: "Speed is limited when at least this many other devices are on your Wi-Fi.")
+    }
+
+    static var download: String {
+        String(localized: "preferences.busyNetwork.download", defaultValue: "Limited Download Speed")
+    }
+
+    static var upload: String {
+        String(localized: "preferences.busyNetwork.upload", defaultValue: "Limited Upload Speed")
+    }
+
+    static var devices: String {
+        String(localized: "preferences.busyNetwork.devices", defaultValue: "Devices")
+    }
+
+    static var footer: String {
+        String(localized: "preferences.busyNetwork.footer", defaultValue: "Outside your schedule window, when your Wi-Fi has at least this many other devices, iTorrent uses the limited speeds. Inside the schedule window it always uses full speed. The network is checked every 3 minutes while something is downloading or seeding.")
     }
 }

@@ -78,6 +78,16 @@ class PreferencesStorage: Resolvable {
     @UserDefaultItem("preferencesScheduleHandledStop", nil) var scheduleHandledStop: Date?
     @UserDefaultItem("preferencesScheduleSavedOrder", []) var scheduleSavedOrder: [String]
 
+    // Busy network: outside the schedule window, limit speed when the Wi-Fi
+    // has at least `busyNetworkDeviceLimit` other devices (speeds in bytes/s)
+    @UserDefaultItem("preferencesBusyNetworkEnabled", false) var isBusyNetworkLimitEnabled: Bool
+    @UserDefaultItem("preferencesBusyNetworkDeviceLimit", 6) var busyNetworkDeviceLimit: Int
+    @UserDefaultItem("preferencesBusyNetworkDownload", 500 * 1024) var busyNetworkMaxDownloadSpeed: UInt
+    @UserDefaultItem("preferencesBusyNetworkUpload", 100 * 1024) var busyNetworkMaxUploadSpeed: UInt
+    @UserDefaultItem("preferencesBusyNetworkIgnored", []) var busyNetworkIgnoredDevices: [String]
+    /// Not saved: true while the busy-network limit is applied (set by BusyNetworkService)
+    let isBusyNetworkLimitActive = CurrentValueSubject<Bool, Never>(false)
+
     @UserDefaultItem("preferencesMaxUploadSpeed", 0) var maxUploadSpeed: UInt
     @UserDefaultItem("preferencesMaxDownloadSpeed", 0) var maxDownloadSpeed: UInt
 
@@ -165,6 +175,9 @@ class PreferencesStorage: Resolvable {
             .combineLatest($proxyPassword)
             .combineLatest($proxyPeerConnections)
             .combineLatest($useAllAvailableInterfaces)
+            .combineLatest(isBusyNetworkLimitActive.removeDuplicates())
+            .combineLatest($busyNetworkMaxDownloadSpeed)
+            .combineLatest($busyNetworkMaxUploadSpeed)
             .map { _ in /* ignore result */ }
             .eraseToAnyPublisher()
     }
@@ -185,6 +198,11 @@ extension Session.Settings {
 
         settings.maxUploadSpeed = preferences.maxUploadSpeed
         settings.maxDownloadSpeed = preferences.maxDownloadSpeed
+        if preferences.isBusyNetworkLimitActive.value {
+            // Busy network: use the lower of the normal and the busy limit (0 = unlimited)
+            settings.maxUploadSpeed = lowerLimit(preferences.maxUploadSpeed, preferences.busyNetworkMaxUploadSpeed)
+            settings.maxDownloadSpeed = lowerLimit(preferences.maxDownloadSpeed, preferences.busyNetworkMaxDownloadSpeed)
+        }
 
         settings.isDhtEnabled = preferences.isDhtEnabled
         settings.isLsdEnabled = preferences.isLsdEnabled
@@ -230,6 +248,12 @@ extension Session.Settings {
         print("--- \(settings.listenInterfaces)")
 
         return settings
+    }
+
+    private static func lowerLimit(_ first: UInt, _ second: UInt) -> UInt {
+        if first == 0 { return second }
+        if second == 0 { return first }
+        return min(first, second)
     }
 
     private static func peerFingerprint(for version: String) -> String {
