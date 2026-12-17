@@ -67,6 +67,26 @@ class PreferencesStorage: Resolvable {
     @UserDefaultItem("preferencesMaxActiveTorrents", 4) var maxActiveTorrents: Int
     @UserDefaultItem("preferencesMaxDownloadingTorrents", 3) var maxDownloadingTorrents: Int
     @UserDefaultItem("preferencesMaxUploadingTorrents", 3) var maxUploadingTorrents: Int
+    /// KB/s. Downloads slower than this do not take a queue slot. 0 = off.
+    @UserDefaultItem("preferencesSlowTorrentThreshold", 10) var slowTorrentThreshold: Int
+
+    // Daily schedule (times are minutes since midnight)
+    @UserDefaultItem("preferencesScheduleEnabled", false) var isScheduleEnabled: Bool
+    @UserDefaultItem("preferencesScheduleStart", 60) var scheduleStartMinutes: Int
+    @UserDefaultItem("preferencesScheduleStop", 420) var scheduleStopMinutes: Int
+    @UserDefaultItem("preferencesScheduleHandledStart", nil) var scheduleHandledStart: Date?
+    @UserDefaultItem("preferencesScheduleHandledStop", nil) var scheduleHandledStop: Date?
+    @UserDefaultItem("preferencesScheduleSavedOrder", []) var scheduleSavedOrder: [String]
+
+    // Busy network: outside the schedule window, limit speed when the Wi-Fi
+    // has at least `busyNetworkDeviceLimit` other devices (speeds in bytes/s)
+    @UserDefaultItem("preferencesBusyNetworkEnabled", false) var isBusyNetworkLimitEnabled: Bool
+    @UserDefaultItem("preferencesBusyNetworkDeviceLimit", 6) var busyNetworkDeviceLimit: Int
+    @UserDefaultItem("preferencesBusyNetworkDownload", 500 * 1024) var busyNetworkMaxDownloadSpeed: UInt
+    @UserDefaultItem("preferencesBusyNetworkUpload", 100 * 1024) var busyNetworkMaxUploadSpeed: UInt
+    @UserDefaultItem("preferencesBusyNetworkIgnored", []) var busyNetworkIgnoredDevices: [String]
+    /// Not saved: true while the busy-network limit is applied (set by BusyNetworkService)
+    let isBusyNetworkLimitActive = CurrentValueSubject<Bool, Never>(false)
 
     @UserDefaultItem("preferencesMaxUploadSpeed", 0) var maxUploadSpeed: UInt
     @UserDefaultItem("preferencesMaxDownloadSpeed", 0) var maxDownloadSpeed: UInt
@@ -155,13 +175,16 @@ class PreferencesStorage: Resolvable {
             .combineLatest($proxyPassword)
             .combineLatest($proxyPeerConnections)
             .combineLatest($useAllAvailableInterfaces)
+            .combineLatest(isBusyNetworkLimitActive.removeDuplicates())
+            .combineLatest($busyNetworkMaxDownloadSpeed)
+            .combineLatest($busyNetworkMaxUploadSpeed)
             .map { _ in /* ignore result */ }
             .eraseToAnyPublisher()
     }
 }
 
 extension Session.Settings {
-    static func fromPreferences(with interfaces: [NWInterface]) -> Self {
+    static func fromPreferences(interfaceNames: [String]) -> Self {
         let settings = Self()
         let preferences = PreferencesStorage.shared
 
@@ -175,6 +198,11 @@ extension Session.Settings {
 
         settings.maxUploadSpeed = preferences.maxUploadSpeed
         settings.maxDownloadSpeed = preferences.maxDownloadSpeed
+        if preferences.isBusyNetworkLimitActive.value {
+            // Busy network: use the lower of the normal and the busy limit (0 = unlimited)
+            settings.maxUploadSpeed = lowerLimit(preferences.maxUploadSpeed, preferences.busyNetworkMaxUploadSpeed)
+            settings.maxDownloadSpeed = lowerLimit(preferences.maxDownloadSpeed, preferences.busyNetworkMaxDownloadSpeed)
+        }
 
         settings.isDhtEnabled = preferences.isDhtEnabled
         settings.isLsdEnabled = preferences.isLsdEnabled
@@ -196,17 +224,36 @@ extension Session.Settings {
         settings.proxyPassword = preferences.proxyPassword
         settings.proxyPeerConnections = preferences.proxyPeerConnections
 
-        var interfacesToUse = interfaces
-        if !preferences.useAllAvailableInterfaces {
-            interfacesToUse = [interfacesToUse.first].compactMap { $0 }
+        // Listen on the IP addresses of the allowed networks: the primary one
+        // (Wi-Fi when it is connected), or all of them if the user chose so.
+        // Not on device names (en0, pdp_ip0...): libtorrent on iOS then treats
+        // those sockets as unable to reach the internet over UDP, so DHT never
+        // starts, UDP trackers are never contacted and uTP peers can't connect
+        // (torrents stay at 0 B/s). Not on 0.0.0.0 either: that also listens
+        // on cellular, and peers would download over cellular while it is off.
+        let names = preferences.useAllAvailableInterfaces ? interfaceNames : Array(interfaceNames.prefix(1))
+        let addresses = NetworkMonitoringService.routableAddresses(of: names)
+        if addresses.isEmpty {
+            // No allowed network (offline, or only cellular while cellular is
+            // not allowed): keep libtorrent off the network.
+            settings.outgoingInterfaces = "lo0"
+            settings.listenInterfaces = "lo0:\(settings.port)"
+        } else {
+            settings.outgoingInterfaces = ""
+            settings.listenInterfaces = addresses
+                .map { $0.contains(":") ? "[\($0)]:\(settings.port)" : "\($0):\(settings.port)" }
+                .joined(separator: ",")
         }
-        let interfacesNamesToUse = interfacesToUse.map { $0.name } + ["lo0"]
-        settings.outgoingInterfaces = interfacesNamesToUse.joined(separator: ",")
-        settings.listenInterfaces = interfacesNamesToUse.map { "\($0):\(settings.port)" }.joined(separator: ",")
 
         print("--- \(settings.listenInterfaces)")
 
         return settings
+    }
+
+    private static func lowerLimit(_ first: UInt, _ second: UInt) -> UInt {
+        if first == 0 { return second }
+        if second == 0 { return first }
+        return min(first, second)
     }
 
     private static func peerFingerprint(for version: String) -> String {

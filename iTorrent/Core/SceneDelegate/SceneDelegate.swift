@@ -33,6 +33,7 @@ class SceneDelegate: MvvmSceneDelegate {
         container.registerDaemon(factory: IntentsService.init)
         container.registerDaemon(factory: AdsManager.init)
         container.registerDaemon(factory: CellularNotAllowedOverlay.init)
+        container.registerDaemon(factory: { BusyNetworkService.shared })
     }
 
     override func routing(in router: Router) {
@@ -73,6 +74,8 @@ class SceneDelegate: MvvmSceneDelegate {
         router.register(BasePreferencesViewController<FileSharingPreferencesViewModel>.self)
         router.register(PreferencesSectionGroupingViewController.self)
         router.register(PatreonPreferencesViewController.self)
+        router.register(BaseHostingViewController<ShizukuPreferencesView<ShizukuPreferencesViewModel>>.self)
+        router.register(BaseHostingViewController<BusyNetworkDevicesView<BusyNetworkDevicesViewModel>>.self)
 
         router.register(RssListViewController.self)
         router.register(RssChannelViewController.self)
