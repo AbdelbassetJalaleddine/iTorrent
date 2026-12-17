@@ -9,6 +9,9 @@
 /* Begin PBXBuildFile section */
 		A0DB00000000000000000004 /* ShizukuPreferencesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0DB00000000000000000003 /* ShizukuPreferencesView.swift */; };
 		A0DB00000000000000000002 /* AdbClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0DB00000000000000000001 /* AdbClient.swift */; };
+		C1A3020E267318B40AF47F49 /* BusyNetworkDevicesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A319AE3E8E5DF28FB36D4E /* BusyNetworkDevicesView.swift */; };
+		C1A3C9FCD698014EFB68FEFD /* BusyNetworkService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A3DFC8DF07413DF4F73EF8 /* BusyNetworkService.swift */; };
+		C1A3BBC2A299E490BBED2CF3 /* LocalNetworkScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A33A37DFE702393E0FA6C8 /* LocalNetworkScanner.swift */; };
 		C0DE000130B0000000000001 /* OneShotCallback.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE000130B0000000000002 /* OneShotCallback.swift */; };
 		7C013DE32C28AA3C0026A11B /* sound.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 7C013DE22C28A97F0026A11B /* sound.m4a */; };
 		7C013DE42C2F38AA0026A11B /* LocalizationAttribute.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1352D1D2BBC2F7F00104E7B /* LocalizationAttribute.swift */; };
@@ -341,6 +344,9 @@
 /* Begin PBXFileReference section */
 		A0DB00000000000000000003 /* ShizukuPreferencesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ShizukuPreferencesView.swift; path = iTorrent/Screens/Preferences/AndroidTV/ShizukuPreferencesView.swift; sourceTree = SOURCE_ROOT; };
 		A0DB00000000000000000001 /* AdbClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AdbClient.swift; path = iTorrent/Services/Adb/AdbClient.swift; sourceTree = SOURCE_ROOT; };
+		C1A319AE3E8E5DF28FB36D4E /* BusyNetworkDevicesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BusyNetworkDevicesView.swift; path = iTorrent/Screens/Preferences/BusyNetwork/BusyNetworkDevicesView.swift; sourceTree = SOURCE_ROOT; };
+		C1A3DFC8DF07413DF4F73EF8 /* BusyNetworkService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BusyNetworkService.swift; path = iTorrent/Services/BusyNetwork/BusyNetworkService.swift; sourceTree = SOURCE_ROOT; };
+		C1A33A37DFE702393E0FA6C8 /* LocalNetworkScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LocalNetworkScanner.swift; path = iTorrent/Services/BusyNetwork/LocalNetworkScanner.swift; sourceTree = SOURCE_ROOT; };
 		C0DE000130B0000000000002 /* OneShotCallback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneShotCallback.swift; sourceTree = "<group>"; };
 		7C013DE22C28A97F0026A11B /* sound.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = sound.m4a; sourceTree = "<group>"; };
 		7C04A6082C446B4D00FBC649 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
@@ -1455,6 +1461,8 @@
 				D1AA00CC2AFA8B0300B74629 /* Preferences */,
 				7C5FBE182BBC91E70069E5A0 /* NetworkMonitoringService.swift */,
 				A0DB00000000000000000001 /* AdbClient.swift */,
+				C1A3DFC8DF07413DF4F73EF8 /* BusyNetworkService.swift */,
+				C1A33A37DFE702393E0FA6C8 /* LocalNetworkScanner.swift */,
 				D1352D2B2BBD6E0E00104E7B /* MemorySpaceManager.swift */,
 				D1352D3B2BBD7F8800104E7B /* TorrentMonitoringService.swift */,
 			);
@@ -1597,6 +1605,7 @@
 				D1BB07442C9869B900981D5F /* TrackersListDetailsPreferencesView.swift */,
 				D1BB07422C985EAE00981D5F /* TrackersListPreferencesView.swift */,
 				A0DB00000000000000000003 /* ShizukuPreferencesView.swift */,
+				C1A319AE3E8E5DF28FB36D4E /* BusyNetworkDevicesView.swift */,
 			);
 			path = TrackersList;
 			sourceTree = "<group>";
@@ -2030,6 +2039,9 @@
 				C1A2670EAE679F02E8D28A79 /* RssAutoDownloader.swift in Sources */,
 				A0DB00000000000000000004 /* ShizukuPreferencesView.swift in Sources */,
 				A0DB00000000000000000002 /* AdbClient.swift in Sources */,
+				C1A3020E267318B40AF47F49 /* BusyNetworkDevicesView.swift in Sources */,
+				C1A3C9FCD698014EFB68FEFD /* BusyNetworkService.swift in Sources */,
+				C1A3BBC2A299E490BBED2CF3 /* LocalNetworkScanner.swift in Sources */,
 				D1EFCD142AF5A59800D33A7A /* UIViewController+Pop.swift in Sources */,
 				D11BE54B2AFBA06900780C1B /* PRButtonViewModel.swift in Sources */,
 				D1A226F22AEF019400669D6D /* TorrentService.swift in Sources */,

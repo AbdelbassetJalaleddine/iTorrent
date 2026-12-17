@@ -85,6 +85,14 @@ extension TorrentService {
         }
     }
 
+    /// True between the start and the stop time of an enabled schedule.
+    func isInsideScheduleWindow(now: Date = Date()) -> Bool {
+        guard preferences.isScheduleEnabled else { return false }
+        let lastStart = Self.lastOccurrence(ofMinutes: preferences.scheduleStartMinutes, before: now)
+        let lastStop = Self.lastOccurrence(ofMinutes: preferences.scheduleStopMinutes, before: now)
+        return lastStart != lastStop && lastStart > lastStop
+    }
+
     /// Starts every paused torrent that is not finished, in queue order.
     /// Also used by the "Start Scheduled Torrents" Shortcuts action.
     func runScheduledStart() {
