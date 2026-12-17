@@ -14,31 +14,46 @@ import LibTorrent
 import MvvmFoundation
 import UIKit
 
-actor LiveActivityService {
+/// Shows one Live Activity per downloading torrent.
+///
+/// Runs on the main thread: every decision (show, update, end) is made in
+/// the order the torrent updates arrive, with no waiting in between. Before,
+/// several updates of the same torrent could check "is there an activity?" at
+/// the same time and each create one (duplicates), or an old "downloading"
+/// update could run after the "finished" one and bring the activity back.
+final class LiveActivityService {
     init() {
         disposeBag.bind {
 #if canImport(ActivityKit)
             TorrentService.shared.updateNotifier
-                .sink { [unowned self] updateModel in
-                    // Acquire execution time before the publisher's next subscriber
-                    // can stop the download's background service.
-                    let needsDismissal = updateModel.handle.map {
-                        !$0.snapshot.friendlyState.shouldShowLiveActivity
-                    } ?? true
-                    let backgroundTask = needsDismissal ? LiveActivityBackgroundTask() : nil
-                    Task {
-                        defer { backgroundTask?.end() }
-                        await updateLiveActivity(with: updateModel)
-                    }
+                .sink { [weak self] updateModel in
+                    self?.handle(updateModel)
+                }
+
+            // Safety net: remove activities of finished, paused or removed
+            // torrents and duplicates, whatever caused them.
+            Timer.publish(every: 15, on: .main, in: .common)
+                .autoconnect()
+                .sink { [weak self] _ in
+                    self?.reconcile()
+                }
+
+            NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
+                .sink { [weak self] _ in
+                    self?.reconcile()
                 }
 #endif
         }
     }
 
-    private static let throttleDuration: Int = 5
-    private var throttleMap: [String: Date] = [:]
+    private static let throttleDuration: TimeInterval = 5
+    private var lastUpdate: [String: (date: Date, state: UInt)] = [:]
+#if canImport(ActivityKit)
+    /// Activities requested by this process, in case ActivityKit doesn't list
+    /// a just-requested activity yet.
+    private var requested: [String: Any] = [:]
+#endif
     private let disposeBag = DisposeBag()
-    @Injected private var torrentService: TorrentService
 }
 
 extension LiveActivityService {
@@ -77,7 +92,7 @@ extension LiveActivityService {
 
 #if canImport(ActivityKit)
     @available(iOS 16.1, *)
-    private static func dismiss(_ activities: [Activity<ProgressWidgetAttributes>]) async {
+    fileprivate static func dismiss(_ activities: [Activity<ProgressWidgetAttributes>]) async {
         await withTaskGroup(of: Void.self) { group in
             for activity in activities {
                 group.addTask {
@@ -128,81 +143,129 @@ private final class LiveActivityBackgroundTask: @unchecked Sendable {
 }
 
 private extension LiveActivityService {
-    func updateLiveActivity(with updateModel: TorrentService.TorrentUpdateModel) async {
-        if #available(iOS 16.1, *) {
-            guard ActivityAuthorizationInfo().areActivitiesEnabled
-            else { return }
+    func handle(_ updateModel: TorrentService.TorrentUpdateModel) {
+        guard #available(iOS 16.1, *) else { return }
+        let hash = updateModel.oldSnapshot.infoHashes.best.hex
+        let snapshot = updateModel.handle?.snapshot
+        let show = snapshot.map(Self.shouldShowLiveActivity) ?? false
 
-            for activity in Activity<ProgressWidgetAttributes>.activities {
-                if activity.attributes.hash == updateModel.oldSnapshot.infoHashes.best.hex {
-                    if let snapshot = updateModel.handle?.snapshot,
-                        await shouldShowLiveActivity(for: snapshot)
-                    {
-                        await update(activity, with: snapshot.toLiveActivityState)
-                        return
-                    } else {
-                        await end(activity)
-                        return
-                    }
-                }
-            }
-
-            if let snapshot = updateModel.handle?.snapshot,
-               await shouldShowLiveActivity(for: snapshot)
-            {
-                showLiveActivity(with: snapshot)
-            }
-        }
+        // Acquire execution time before the background service can stop,
+        // so the activity is really removed.
+        let backgroundTask = show ? nil : LiveActivityBackgroundTask()
+        apply(hash: hash, snapshot: show ? snapshot : nil, backgroundTask: backgroundTask)
     }
 
-    /// Downloads that the queue counts as slow (below the "Slow torrent speed"
-    /// setting) are not shown; they come back once they speed up again.
-    func shouldShowLiveActivity(for snapshot: TorrentHandle.Snapshot) async -> Bool {
+    /// Only active downloads have a Live Activity. Seeding, finished, paused
+    /// and slow torrents (below the "Slow torrent speed" setting) don't.
+    static func shouldShowLiveActivity(_ snapshot: TorrentHandle.Snapshot) -> Bool {
         guard snapshot.friendlyState.shouldShowLiveActivity else { return false }
-        let hash = snapshot.infoHashes.best.hex
-        let isSlow = await MainActor.run { TorrentService.shared.slowHashes.contains(hash) }
-        return !isSlow
+        return !TorrentService.shared.slowHashes.contains(snapshot.infoHashes.best.hex)
     }
 
     @available(iOS 16.1, *)
-    func update(_ activity: Activity<ProgressWidgetAttributes>, with state: ProgressWidgetAttributes.ContentState) async {
-//        if #available(iOS 16.2, *) {
-//            guard activity.content.state != state
-//            else { return }
-//        } else {
-//            guard activity.contentState != state
-//            else { return }
-//        }
+    func activities(for hash: String) -> [Activity<ProgressWidgetAttributes>] {
+        var result = Activity<ProgressWidgetAttributes>.activities.filter { $0.attributes.hash == hash }
+        if let own = requested[hash] as? Activity<ProgressWidgetAttributes>,
+           !result.contains(where: { $0.id == own.id }),
+           own.activityState == .active
+        {
+            result.insert(own, at: 0)
+        }
+        return result
+    }
 
-        if let date = throttleMap[activity.attributes.hash],
-            Int(Date.now.timeIntervalSince(date)) <= Self.throttleDuration
-        { return }
-
-        if #available(iOS 16.2, *) {
-            await activity.update(.init(state: state, staleDate: .now + 10, relevanceScore: state.state.relevanceScore))
-        } else {
-            await activity.update(using: state)
+    @available(iOS 16.1, *)
+    func apply(hash: String, snapshot: TorrentHandle.Snapshot?, backgroundTask: LiveActivityBackgroundTask?) {
+        guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+            backgroundTask?.end()
+            return
         }
 
-        throttleMap[activity.attributes.hash] = .now
+        let existing = activities(for: hash)
+        guard let snapshot else {
+            // Not downloading anymore: remove every activity of this torrent.
+            requested[hash] = nil
+            lastUpdate[hash] = nil
+            end(existing, backgroundTask: backgroundTask)
+            return
+        }
+
+        if let activity = existing.first {
+            // Keep one activity per torrent.
+            end(Array(existing.dropFirst()), backgroundTask: nil)
+            update(activity, hash: hash, with: snapshot.toLiveActivityState)
+        } else {
+            request(hash: hash, snapshot: snapshot)
+        }
+        backgroundTask?.end()
+    }
+
+    /// Ends activities of torrents that shouldn't have one, and duplicates.
+    func reconcile() {
+        guard #available(iOS 16.1, *) else { return }
+        var shown = Set<String>()
+        for handle in TorrentService.shared.torrents.values where Self.shouldShowLiveActivity(handle.snapshot) {
+            shown.insert(handle.snapshot.infoHashes.best.hex)
+        }
+
+        var kept = Set<String>()
+        var toEnd: [Activity<ProgressWidgetAttributes>] = []
+        for activity in Activity<ProgressWidgetAttributes>.activities {
+            let hash = activity.attributes.hash
+            if shown.contains(hash), !kept.contains(hash) {
+                kept.insert(hash)
+            } else {
+                toEnd.append(activity)
+            }
+        }
+        for hash in requested.keys where !shown.contains(hash) {
+            requested[hash] = nil
+            lastUpdate[hash] = nil
+        }
+        guard !toEnd.isEmpty else { return }
+        end(toEnd, backgroundTask: LiveActivityBackgroundTask())
     }
 
     @available(iOS 16.1, *)
-    func end(_ activity: Activity<ProgressWidgetAttributes>) async {
-        await activity.end(dismissalPolicy: .immediate)
-        throttleMap[activity.attributes.hash] = nil
+    func update(_ activity: Activity<ProgressWidgetAttributes>, hash: String, with state: ProgressWidgetAttributes.ContentState) {
+        // Progress updates at most every few seconds; state changes right away.
+        if let last = lastUpdate[hash],
+           last.state == state.state.rawValue,
+           Date.now.timeIntervalSince(last.date) <= Self.throttleDuration
+        { return }
+        lastUpdate[hash] = (Date.now, state.state.rawValue)
+
+        Task {
+            if #available(iOS 16.2, *) {
+                await activity.update(.init(state: state, staleDate: .now + 10, relevanceScore: state.state.relevanceScore))
+            } else {
+                await activity.update(using: state)
+            }
+        }
     }
 
-    func showLiveActivity(with snapshot: TorrentHandle.Snapshot) {
-        if #available(iOS 16.1, *) {
-            let attributes = ProgressWidgetAttributes(hash: snapshot.infoHashes.best.hex)
+    @available(iOS 16.1, *)
+    func end(_ activities: [Activity<ProgressWidgetAttributes>], backgroundTask: LiveActivityBackgroundTask?) {
+        guard !activities.isEmpty else {
+            backgroundTask?.end()
+            return
+        }
+        Task {
+            defer { backgroundTask?.end() }
+            await Self.dismiss(activities)
+        }
+    }
 
-            do {
-                _ = try Activity<ProgressWidgetAttributes>.request(attributes: attributes, contentState: snapshot.toLiveActivityState, pushType: .none)
-                throttleMap[attributes.hash] = .now
-            } catch {
-                print(error.localizedDescription)
-            }
+    @available(iOS 16.1, *)
+    func request(hash: String, snapshot: TorrentHandle.Snapshot) {
+        let attributes = ProgressWidgetAttributes(hash: hash)
+        let state = snapshot.toLiveActivityState
+        do {
+            let activity = try Activity<ProgressWidgetAttributes>.request(attributes: attributes, contentState: state, pushType: .none)
+            requested[hash] = activity
+            lastUpdate[hash] = (Date.now, state.state.rawValue)
+        } catch {
+            print(error.localizedDescription)
         }
     }
 }
@@ -271,8 +334,9 @@ private extension TorrentHandle.State {
     }
 
     var shouldShowLiveActivity: Bool {
-        let notShow: [Self] = [.finished, .paused, .storageError]
-        return !notShow.contains(self)
+        // Only while downloading; not when finished, seeding, paused or failed.
+        let show: [Self] = [.checkingFiles, .downloadingMetadata, .downloading]
+        return show.contains(self)
     }
 }
 #endif
