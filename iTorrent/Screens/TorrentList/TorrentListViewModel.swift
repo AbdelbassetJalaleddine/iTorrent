@@ -71,8 +71,8 @@ class TorrentListViewModel: BaseViewModel {
                 .prepend([()])
 
             disposeBag.bind {
-                rssFeedProvider.hasNewsPublisher.sink { [unowned self] value in
-                    hasRssNews = value
+                rssFeedProvider.hasNewsPublisher.sink { [weak self] value in
+                    self?.hasRssNews = value
                 }
             }
 
