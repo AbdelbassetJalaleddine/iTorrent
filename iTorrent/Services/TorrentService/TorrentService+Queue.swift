@@ -95,6 +95,20 @@ extension TorrentService {
         refreshQueuedTorrents()
     }
 
+    /// True while the queue still has torrents to start: queued ones that can
+    /// start, or ones just started whose snapshot hasn't caught up yet. The app
+    /// must stay awake in the background for them, or the next queued torrent
+    /// never starts after the current download finishes.
+    var hasPendingQueueWork: Bool {
+        if !pendingStarts.isEmpty { return true }
+        let queued = Set(TorrentQueue.shared.queuedItems)
+        guard !queued.isEmpty else { return false }
+        return torrents.values.contains { handle in
+            let snapshot = handle.snapshot
+            return queued.contains(snapshot.infoHashes.best.hex) && !snapshot.isStorageMissing
+        }
+    }
+
     /// 1-based position among queued torrents, nil if not queued.
     func queuePosition(of handle: TorrentHandle) -> Int? {
         TorrentQueue.shared.position(of: handle.snapshot.infoHashes.best.hex)
