@@ -17,7 +17,7 @@ fail() { printf '\nError: %s\n' "$1" >&2; exit 1; }
 
 step "Checking tools"
 command -v xcodebuild >/dev/null || fail "Xcode is not installed. Install Xcode 27 from the App Store and open it once."
-XCODE_VERSION=$(xcodebuild -version | head -1)
+XCODE_VERSION=$(xcodebuild -version | sed -n 1p)
 echo "$XCODE_VERSION"
 case "$XCODE_VERSION" in
     "Xcode 27"*|"Xcode 28"*) ;;
