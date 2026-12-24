@@ -78,7 +78,7 @@ public class Air: ObservableObject {
     }
 
     func registerExternalDisplayAccessoryIfNeeded() {
-#if compiler(>=6.4)
+#if compiler(>=6.4) && !targetEnvironment(macCatalyst)
         guard #available(iOS 27.0, *),
               sceneAccessoryRegistration == nil,
               let registrar = UIApplication.shared.keySceneWindow?.rootViewController?.topPresented
@@ -97,7 +97,7 @@ public class Air: ObservableObject {
     }
 
     func unregisterExternalDisplayAccessory() {
-#if compiler(>=6.4)
+#if compiler(>=6.4) && !targetEnvironment(macCatalyst)
         guard #available(iOS 27.0, *),
               let registration = sceneAccessoryRegistration as? UISceneAccessoryRegistration
         else { return }

@@ -5,7 +5,7 @@
 //  Created by Даниил Виноградов on 06.04.2024.
 //
 
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
 import ActivityKit
 import Foundation
 

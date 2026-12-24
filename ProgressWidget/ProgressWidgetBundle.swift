@@ -12,7 +12,7 @@ import WidgetKit
 struct ProgressWidgetBundle: WidgetBundle {
     var body: some Widget {
 //        ProgressWidget()
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
         ProgressWidgetLiveActivity()
 #endif
     }

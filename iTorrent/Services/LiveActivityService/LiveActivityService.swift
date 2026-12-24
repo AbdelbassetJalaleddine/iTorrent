@@ -5,7 +5,7 @@
 //  Created by Даниил Виноградов on 06.04.2024.
 //
 
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
 @preconcurrency import ActivityKit
 #endif
 
@@ -24,7 +24,7 @@ import UIKit
 final class LiveActivityService {
     init() {
         disposeBag.bind {
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
             TorrentService.shared.updateNotifier
                 .sink { [weak self] updateModel in
                     self?.handle(updateModel)
@@ -48,7 +48,7 @@ final class LiveActivityService {
 
     private static let throttleDuration: TimeInterval = 5
     private var lastUpdate: [String: (date: Date, state: UInt)] = [:]
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
     /// Activities requested by this process, in case ActivityKit doesn't list
     /// a just-requested activity yet.
     private var requested: [String: Any] = [:]
@@ -58,7 +58,7 @@ final class LiveActivityService {
 
 extension LiveActivityService {
     static func endPreviousLiveActivities() {
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
         if #available(iOS 16.1, *) {
             // Capture the previous process's activities before scene setup can
             // start new ones for the restored downloads.
@@ -74,7 +74,7 @@ extension LiveActivityService {
     }
 
     static func endAllLiveActivities() {
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
         if #available(iOS 16.1, *) {
             let activities = Activity<ProgressWidgetAttributes>.activities
             guard !activities.isEmpty else { return }
@@ -90,7 +90,7 @@ extension LiveActivityService {
 #endif
     }
 
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
     @available(iOS 16.1, *)
     fileprivate static func dismiss(_ activities: [Activity<ProgressWidgetAttributes>]) async {
         await withTaskGroup(of: Void.self) { group in
@@ -108,7 +108,7 @@ extension LiveActivityService {
 #endif
 }
 
-#if canImport(ActivityKit)
+#if canImport(ActivityKit) && !targetEnvironment(macCatalyst)
 private final class LiveActivityBackgroundTask: @unchecked Sendable {
     private let application: UIApplication = .shared
     private let lock = NSLock()
