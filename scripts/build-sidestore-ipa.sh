@@ -32,12 +32,9 @@ git submodule sync --recursive
 git submodule update --init --recursive
 
 step "Preparing libtorrent"
-# Takes a while the first time; reused afterwards.
-if [ ! -d Submodules/LibTorrent-Swift/libtorrent-build ]; then
-    ./Submodules/LibTorrent-Swift/make.sh
-else
-    echo "Already prepared (delete Submodules/LibTorrent-Swift/libtorrent-build to redo it)"
-fi
+# Run every time: it is quick when nothing changed, and after an update the
+# project must be refreshed to pick up libtorrent's new source files.
+./Submodules/LibTorrent-Swift/make.sh
 
 step "Firebase placeholder"
 PLIST=iTorrent/Core/Assets/GoogleService-Info.plist
