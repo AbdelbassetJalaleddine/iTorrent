@@ -14,6 +14,12 @@ class AudioBackgroundService {
     private var backgroundTask: UIBackgroundTaskIdentifier?
     private var asyncTask: Task<Void, Never>?
     private var isStarted = false
+    private var idleSince: Date?
+
+    /// Torrents can look idle for a moment (one finished and the next is about
+    /// to start, or a stalled one is being restarted). Stopping then would let
+    /// iOS suspend the app, so only stop after being idle for this long.
+    private static let idleTimeout: TimeInterval = 15
 }
 
 extension AudioBackgroundService: BackgroundServiceProtocol {
@@ -23,7 +29,9 @@ extension AudioBackgroundService: BackgroundServiceProtocol {
     
     func start() -> Bool {
         guard !isRunning else { return true }
+        guard BackgroundService.isBackgroundNeeded else { return false }
         isStarted = true
+        idleSince = nil
         NotificationCenter.default.addObserver(self, selector: #selector(interruptedAudio), name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance())
         startBackgroundTask()
         return isRunning
@@ -115,9 +123,20 @@ private extension AudioBackgroundService {
         player?.stop()
     }
 
+    /// False once nothing has needed the background for `idleTimeout`.
+    func shouldKeepRunning() -> Bool {
+        if BackgroundService.isBackgroundNeeded {
+            idleSince = nil
+            return true
+        }
+        let since = idleSince ?? Date()
+        idleSince = since
+        return Date().timeIntervalSince(since) < Self.idleTimeout
+    }
+
     func startBackgroundTask() {
         guard isStarted else { return }
-        guard BackgroundService.isBackgroundNeeded else {
+        guard shouldKeepRunning() else {
             stop()
             return
         }
@@ -131,7 +150,7 @@ private extension AudioBackgroundService {
 
     func runBackgroundTask() async {
         while !Task.isCancelled {
-            guard isStarted, BackgroundService.isBackgroundNeeded else {
+            guard isStarted, shouldKeepRunning() else {
                 stop()
                 return
             }

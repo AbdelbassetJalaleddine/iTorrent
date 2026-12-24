@@ -7,6 +7,7 @@
 
 import Combine
 import LibTorrent
+import UIKit
 
 extension SceneDelegate {
     func startBackgroundIfNeeded() {
@@ -21,10 +22,17 @@ extension SceneDelegate {
 
     var backgroundStateObserverBind: AnyCancellable {
         TorrentService.shared.updateNotifier
-            .filter { _ in BackgroundService.shared.isRunning }
             .filter { $0.oldSnapshot.friendlyState != $0.handle?.snapshot.friendlyState }
-            .sink { _ in
-                guard !BackgroundService.isBackgroundNeeded else { return }
+            .sink { [weak self] _ in
+                guard !BackgroundService.isBackgroundNeeded else {
+                    // A torrent started after the background mode was already
+                    // stopped, while iOS still lets the app run: turn it on again.
+                    if !BackgroundService.shared.isRunning, UIApplication.shared.applicationState == .background {
+                        self?.startBackgroundIfNeeded()
+                    }
+                    return
+                }
+                guard BackgroundService.shared.isRunning else { return }
                 // Don't stop right away: when a download finishes, the queue
                 // starts the next torrent a moment later. Stopping now would
                 // let iOS suspend the app first, and nothing would start

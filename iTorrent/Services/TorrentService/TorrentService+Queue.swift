@@ -105,7 +105,10 @@ extension TorrentService {
         guard !queued.isEmpty else { return false }
         return torrents.values.contains { handle in
             let snapshot = handle.snapshot
-            return queued.contains(snapshot.infoHashes.best.hex) && !snapshot.isStorageMissing
+            guard queued.contains(snapshot.infoHashes.best.hex), !snapshot.isStorageMissing else { return false }
+            // Finished torrents only wait to seed; that alone must not keep
+            // the device awake unless seeding in the background is allowed.
+            return snapshot.needsDownload || preferences.isBackgroundSeedingEnabled
         }
     }
 
